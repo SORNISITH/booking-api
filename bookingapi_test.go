@@ -240,3 +240,35 @@ func env(name, fallback string) string {
 	}
 	return fallback
 }
+
+func TestWalkIn(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "walk.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	hours := map[time.Weekday][]string{}
+	for day := range 7 {
+		hours[time.Weekday(day)] = []string{"00:00-24:00"}
+	}
+	m := New(Config{DB: db, Hours: hours, Zone: time.UTC})
+	if err := m.Init(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := m.SaveService(t.Context(), Service{Name: "Cut", Minutes: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := NewBooking{Service: s.ID, Name: "Eve", Phone: "1", StartsAt: time.Now().Truncate(30 * time.Minute).UnixMilli(), UserID: "eve"}
+	if _, err := m.Book(t.Context(), in); err == nil {
+		t.Error("a customer booked without notice")
+	}
+	in.UserID = ""
+	if _, err := m.Book(t.Context(), in); err != nil {
+		t.Error("the shop cannot book a person who is here: ", err)
+	}
+	in.StartsAt -= 30 * 60_000
+	if _, err := m.Book(t.Context(), in); err == nil {
+		t.Error("booked a time that is over")
+	}
+}

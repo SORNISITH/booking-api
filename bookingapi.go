@@ -300,11 +300,11 @@ func (m *Module) Free(ctx context.Context, serviceID, day string) ([]Time, error
 	if s.Hidden {
 		return nil, &Error{404, "this service does not exist"}
 	}
-	return m.free(ctx, s, day)
+	return m.free(ctx, s, day, m.config.Notice)
 }
 
-// free [Private]: returns the free times of a service.
-func (m *Module) free(ctx context.Context, s Service, day string) ([]Time, error) {
+// free [Private]: returns the free times of a service, from now + notice on.
+func (m *Module) free(ctx context.Context, s Service, day string, notice time.Duration) ([]Time, error) {
 	c := m.config
 	date, err := time.ParseInLocation(time.DateOnly, day, c.Zone)
 	if err != nil {
@@ -335,7 +335,7 @@ func (m *Module) free(ctx context.Context, s Service, day string) ([]Time, error
 		for at := open[0]; at+length <= open[1]; at += c.Every {
 			// time.Date and not Add, so a day with a clock change is right.
 			start := time.Date(date.Year(), date.Month(), date.Day(), 0, int(at/time.Minute), 0, 0, c.Zone)
-			if start.Before(now.Add(c.Notice)) {
+			if start.Before(now.Add(notice)) {
 				continue
 			}
 			var who []string
@@ -371,7 +371,9 @@ func (m *Module) Book(ctx context.Context, in NewBooking) (Booking, error) {
 	if in.Name == "" || in.Phone == "" || utf8.RuneCountInString(in.Name) > 100 || utf8.RuneCountInString(in.Phone) > 30 || utf8.RuneCountInString(in.Note) > 1000 {
 		return Booking{}, &Error{400, "name and phone are required"}
 	}
+	notice := -m.config.Every // the shop also books people who are here now
 	if in.UserID != "" {
+		notice = m.config.Notice
 		if s.Hidden {
 			return Booking{}, &Error{404, "this service does not exist"}
 		}
@@ -385,7 +387,7 @@ func (m *Module) Book(ctx context.Context, in NewBooking) (Booking, error) {
 		}
 	}
 	start := time.UnixMilli(in.StartsAt)
-	times, err := m.free(ctx, s, start.In(m.config.Zone).Format(time.DateOnly))
+	times, err := m.free(ctx, s, start.In(m.config.Zone).Format(time.DateOnly), notice)
 	if err != nil {
 		return Booking{}, err
 	}

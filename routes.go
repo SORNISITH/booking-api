@@ -25,6 +25,7 @@ func (m *Module) mount() {
 	admin := user.Group("/admin", c.Admin)
 	admin.GET("/bookings", m.handleBookings)
 	admin.POST("/bookings", m.handleAdd)
+	admin.GET("/free", m.handleFreeNow)
 	admin.PUT("/bookings/:id", m.handleStatus)
 	admin.GET("/services", m.handleAllServices)
 	admin.POST("/services", m.handleSaveService)
@@ -76,6 +77,16 @@ func (m *Module) handleServices(c *gin.Context) {
 // handleFree [Route]: GET /api/booking/free?service=ID&day=2026-12-25
 func (m *Module) handleFree(c *gin.Context) {
 	times, err := m.Free(c.Request.Context(), c.Query("service"), c.Query("day"))
+	m.answer(c, times, err)
+}
+
+// handleFreeNow [Route]: GET /api/booking/admin/free?service=ID&day=2026-12-25
+func (m *Module) handleFreeNow(c *gin.Context) {
+	s, err := m.service(c.Request.Context(), c.Query("service"))
+	var times []Time
+	if err == nil {
+		times, err = m.free(c.Request.Context(), s, c.Query("day"), -m.config.Every)
+	}
 	m.answer(c, times, err)
 }
 

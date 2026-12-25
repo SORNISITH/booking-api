@@ -25,7 +25,7 @@ _, err = booking.SaveService(ctx, bookingapi.Service{Name: "Haircut", Minutes: 3
 | `Hours` | `map[time.Weekday][]string` | Monday to Saturday `"08:00-12:00"`, `"13:00-17:00"` |
 | `Zone` | `*time.Location` | `time.Local` |
 | `Every` | `time.Duration` | `30 * time.Minute` between start times |
-| `Notice` | `time.Duration` | `time.Hour` before the first free time |
+| `Notice` | `time.Duration` | `time.Hour` before the first free time; the shop itself can book at once |
 | `Days` | `int` | `60` days ahead |
 | `CancelBefore` | `time.Duration` | `2 * time.Hour`, later only the shop cancels |
 | `MaxOpen` | `int` | `3` open bookings of one user |
@@ -70,6 +70,7 @@ authapi.Config{OnDelete: func(ctx context.Context, u authapi.User) error { retur
 | `GET` | `/api/booking/mine` | own bookings |
 | `POST` | `/api/booking/:id/cancel` | booking; `409` too late |
 | `GET` `POST` | `/api/booking/admin/bookings?day=2026-12-25` | plan of the shop / booking by phone |
+| `GET` | `/api/booking/admin/free?service=&day=2026-12-25` | free times for the shop, without `Notice` |
 | `PUT` | `/api/booking/admin/bookings/:id` `{"status": "done"}` | changed booking |
 | `GET` `POST` `DELETE` | `/api/booking/admin/services[/:id]` | services |
 | `GET` `PUT` `DELETE` | `/api/booking/admin/off` `{"day": "2026-12-25", "staff": ""}` | days off / closed / open again |
