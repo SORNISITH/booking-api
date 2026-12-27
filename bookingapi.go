@@ -377,14 +377,6 @@ func (m *Module) Book(ctx context.Context, in NewBooking) (Booking, error) {
 		if s.Hidden {
 			return Booking{}, &Error{404, "this service does not exist"}
 		}
-		// shortcut: two requests at the same moment can pass the limit, lock the user when that matters.
-		open, err := m.bookings.Find(ctx, "WHERE user_id = ? AND status = ? AND ends_at > ? LIMIT ?", in.UserID, Booked, time.Now().UnixMilli(), m.config.MaxOpen)
-		if err != nil {
-			return Booking{}, err
-		}
-		if len(open) >= m.config.MaxOpen {
-			return Booking{}, &Error{409, "you have too many open bookings"}
-		}
 	}
 	start := time.UnixMilli(in.StartsAt)
 	times, err := m.free(ctx, s, start.In(m.config.Zone).Format(time.DateOnly), notice)
@@ -403,7 +395,16 @@ func (m *Module) Book(ctx context.Context, in NewBooking) (Booking, error) {
 		}
 		b := Booking{ID: strings.ToLower(rand.Text()), UserID: in.UserID, Service: s.Name, Cents: s.Cents, Staff: name, Name: in.Name, Phone: in.Phone, Note: in.Note, StartsAt: in.StartsAt, EndsAt: start.Add(length).UnixMilli(), Status: Booked}
 		parts := fives(name, start, length, b.ID)
-		err := dbtable.Tx(ctx, m.config.DB, func(tx *sql.Tx) error {
+		err := dbtable.Locked(ctx, m.config.DB, m.config.Dialect, m.bookings.Name+" "+in.UserID, func(tx dbtable.Conn) error {
+			if in.UserID != "" {
+				open, err := m.bookings.In(tx).Find(ctx, "WHERE user_id = ? AND status = ? AND ends_at > ? LIMIT ?", in.UserID, Booked, time.Now().UnixMilli(), m.config.MaxOpen)
+				if err != nil {
+					return err
+				}
+				if len(open) >= m.config.MaxOpen {
+					return &Error{409, "you have too many open bookings"}
+				}
+			}
 			for _, part := range parts {
 				if err := m.slots.In(tx).Insert(ctx, part); err != nil {
 					return err
@@ -414,6 +415,10 @@ func (m *Module) Book(ctx context.Context, in NewBooking) (Booking, error) {
 		if err == nil {
 			m.changed(ctx, b)
 			return b, nil
+		}
+		var refused *Error
+		if errors.As(err, &refused) {
+			return Booking{}, refused
 		}
 		// Somebody was faster, or the database has a problem?
 		found, look := m.slots.Find(ctx, "WHERE staff = ? AND at_five >= ? AND at_five < ? LIMIT 1", name, b.StartsAt, b.EndsAt)
