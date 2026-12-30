@@ -1,5 +1,7 @@
 # booking-api: Appointments for a salon, clinic or repair shop
 
+**[Example](https://sornisith.github.io/example/booking-api)**
+
 Customers choose a service, a day and a free time. The shop has opening hours, staff, days off and reminders. Two people can never get the same time, the database refuses it.
 
 ## Configuration
